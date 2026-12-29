@@ -1,0 +1,51 @@
+asyncapi: 3.0.0
+info:
+  title: Regional orders
+  version: 1.0.0
+defaultContentType: application/json
+channels:
+  orders:
+    address: orders.{region}.created
+    parameters:
+      region:
+        enum: [eu, us]
+    messages:
+      OrderCreated:
+        $ref: '#/components/messages/OrderCreated'
+operations:
+  publishOrder:
+    action: send
+    channel:
+      $ref: '#/channels/orders'
+    messages:
+      - $ref: '#/channels/orders/messages/OrderCreated'
+  readOrder:
+    action: receive
+    channel:
+      $ref: '#/channels/orders'
+components:
+  messages:
+    OrderCreated:
+      contentType: application/cloudevents+json
+      correlationId:
+        location: $message.payload#/id
+      payload:
+        $ref: '#/components/schemas/Event'
+  schemas:
+    Event:
+      type: object
+      required: [specversion, id, source, type, data]
+      properties:
+        specversion: { type: string, const: '1.0' }
+        id: { type: string, minLength: 1 }
+        source: { type: string, minLength: 1 }
+        type: { type: string, const: com.example.order.created }
+        data:
+          $ref: '#/components/schemas/Order'
+    Order:
+      type: object
+      required: [orderId, totalCents]
+      additionalProperties: false
+      properties:
+        orderId: { type: string, pattern: '^[0-9]+$' }
+        totalCents: { type: integer, minimum: 0 }

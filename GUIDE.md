@@ -1,0 +1,53 @@
+# Contracts, operations and typed clients
+
+## Choose an entry point
+
+| Entry point | Result |
+| --- | --- |
+| `parseAsyncApi(input)` | A copied document checked against the AsyncAPI 3.0.0 or 3.1.0 document schema |
+| `validateAsyncApi(input)` | Path diagnostics for the executable document, including operation references and parameter declarations |
+| `compileAsyncApi(input)` | Reusable message validators and channel matchers |
+| `generateClient(input)` | TypeScript source for typed operations backed by the same runtime |
+
+Inputs can be a YAML or JSON string or a plain object. A failed parse, compilation or message check throws `AsyncApiError` with a `diagnostics` list. Each entry provides a JSON Pointer path and a message. Compile once when a service loads the contract. Use the resulting operations for its lifetime.
+
+## Validate on both sides
+
+```ts
+const queued = []
+await api.publish('publishOrder', { parameters: { region: 'eu' }, payload },
+  message => queued.push(message))
+const count = await api.consume('readOrder', queued, async message => {
+  await save(message.payload, message.correlationId)
+})
+```
+
+The delivery callback receives the resolved address, parameters, message ID, payload, application headers and any content type and correlation ID. Consumers match the actual address, including repeated parameters. The runtime accepts messages that match exactly one channel schema and belong to the operation's selected subset. An explicit `messageId` provides an extra assertion. Correlation expressions can select a value from `$message.header` or `$message.payload` using JSON Pointer syntax.
+
+The consumer awaits the handler before reading the next message. Handler failures propagate to the caller and close an active iterator. Your adapter decides when to confirm a delivery, retry a failed batch or write a checkpoint. For IDs wider than JavaScript's safe integer range, declare a string with a decimal pattern, as in the orders example.
+
+## CloudEvents and brokers
+
+Use `toStructuredObject(event)` from CloudEvents TypeScript to validate the complete JSON envelope as the AsyncAPI payload. Convert that object back with `fromStructuredObject` at the transport boundary. A binary transport carries selected context fields as protocol headers. The application headers validated by AsyncAPI are a separate map.
+
+The broker example alternates structured and binary modes over NATS and sends each delivery over Kafka in the other mode. Each record carries a decimal-string order ID, a typed extension, a Unicode subject and an independent Kafka key. Increase the batch locally with `ORDERS=4096 npm run test:brokers`.
+
+## CLI
+
+```sh
+asyncapi-ts validate examples/orders.yaml --json
+asyncapi-ts list examples/orders.yaml --json
+asyncapi-ts generate examples/orders.yaml -o orders.mts
+asyncapi-ts send examples/orders.yaml publishOrder input.json > message.json
+asyncapi-ts receive examples/orders.yaml readOrder message.json
+```
+
+For `send`, provide a JSON object with `payload`, optional `headers` and `parameters` matching the template. For `receive`, include the concrete `address` and `payload`. Use `-` for one input on stdin. The CLI returns 0 for success, 1 for a contract or message violation, and 2 for input and usage errors.
+
+## Compatibility
+
+The document validator uses [AsyncAPI's JSON schemas](https://github.com/asyncapi/spec-json-schemas). The runtime focuses on executable send and receive operations with channel messages, local JSON Pointers, message and operation trait defaults, application headers, parameter defaults and enums. Set the address at send time for a channel with an unknown address. Use separated template parameters for unambiguous matching.
+
+Payload and header validation uses [Ajv](https://ajv.js.org/) for AsyncAPI Schema Objects and JSON Schema Draft 7, including references to `#/components/schemas`, nested objects, arrays, unions, formats and recursive data. Bundle external references into the document first. Use JSON-compatible schemas for execution and handle Avro, Protobuf and other codecs in transport adapters. Server configuration, authentication, protocol-specific bindings and request/reply scheduling belong to the application.
+
+Generated types cover common JSON structures, named component schemas, literals, enum values, unions, intersections and arrays. Numeric limits, patterns and other constraints stay in runtime validation. The upstream [AsyncAPI parser](https://github.com/asyncapi/parser-js) serves as an independent reference for the example contracts.

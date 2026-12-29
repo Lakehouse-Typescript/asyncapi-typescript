@@ -1,0 +1,60 @@
+{
+  "name": "asyncapi-typescript",
+  "version": "0.1.0",
+  "description": "Compile AsyncAPI 3 operations into validated TypeScript producers and consumers.",
+  "keywords": [
+    "asyncapi",
+    "typescript",
+    "kafka",
+    "nats",
+    "json-schema"
+  ],
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.15"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "README.md",
+    "GUIDE.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "demo": "npm run build && node examples/orders.mjs",
+    "test:package": "npm run build && node scripts/package.mjs",
+    "prepack": "npm run build",
+    "test:brokers": "npm run build && node scripts/brokers.mjs"
+  },
+  "bin": {
+    "asyncapi-ts": "dist/cli.js"
+  },
+  "dependencies": {
+    "@asyncapi/specs": ">=6.11.1",
+    "ajv": ">=8.17",
+    "ajv-formats": ">=3",
+    "yaml": ">=2.8"
+  },
+  "devDependencies": {
+    "@asyncapi/parser": ">=3.4",
+    "@nats-io/transport-node": ">=3.1",
+    "@types/node": ">=22.15",
+    "prettier": ">=3",
+    "typescript": ">=5.9"
+  }
+}

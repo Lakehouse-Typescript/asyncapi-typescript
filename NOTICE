@@ -1,0 +1,3 @@
+AsyncAPI TypeScript
+An independent implementation using the AsyncAPI specification and JSON schemas.
+See https://www.asyncapi.com and https://github.com/asyncapi/spec-json-schemas.
