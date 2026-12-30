@@ -9,12 +9,42 @@ export type Parameters = Readonly<Record<string, string>>
 export interface Address {
   readonly template: string | null
   readonly parameters: readonly Parameter[]
-  render(values: Parameters, address?: string): string
+  render(values: Parameters, address?: string): { address: string; parameters: Parameters }
   match(value: string): Parameters
 }
 const expression = /\{([a-zA-Z0-9_-]+)\}/g
 function escaped(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+function compileMatcher(template: string, captures: string[], parameters: Parameter[]) {
+  const parts = template.split(expression)
+  const pattern = (capture: (name: string, index: number) => string) =>
+    new RegExp(
+      '^' + parts.map((v, i) => (i % 2 ? capture(v, (i - 1) / 2) : escaped(v))).join('') + '$',
+      'u',
+    )
+  const plain = pattern(() => '(.+?)')
+  if (
+    captures.length < 2 ||
+    (captures.length === parameters.length && !parameters.some((p) => p.choices))
+  ) {
+    return (value: string) => plain.exec(value)
+  }
+  // Let the matcher reconsider a separator when an enum or repeated value rules out that split.
+  const constrained = pattern((name, index) => {
+    const first = captures.indexOf(name)
+    if (first !== index) {
+      return '(\\' + (first + 1) + ')'
+    }
+    const { choices } = parameters.find((p) => p.name === name)!
+    if (!choices) {
+      return '(.+?)'
+    }
+    const options = choices.filter(Boolean).sort((a, b) => a.length - b.length)
+    return '(' + options.map(escaped).join('|') + ')'
+  })
+  // The plain captures give the caller the original parameter-specific diagnostics on failures.
+  return (value: string) => constrained.exec(value) ?? plain.exec(value)
 }
 export function compileAddress(doc: AsyncApiDocument, channel: JsonObject, path: string): Address {
   const template = typeof channel.address === 'string' ? channel.address : null
@@ -55,18 +85,20 @@ export function compileAddress(doc: AsyncApiDocument, channel: JsonObject, path:
       ...(defaultValue !== undefined && { defaultValue }),
     })
   }
-  const parts = (template ?? '').split(expression)
-  const matcher = new RegExp(
-    '^' + parts.map((v, i) => (i % 2 ? '(.+?)' : escaped(v))).join('') + '$',
-    'u',
-  )
+  const matcher = compileMatcher(template ?? '', captures, parameters)
+  const enums = new Map<string, Set<string>>()
+  for (const { name, choices } of parameters) {
+    if (choices) {
+      enums.set(name, new Set(choices))
+    }
+  }
   function verify(name: string, v: unknown) {
-    const p = parameters.find((p) => p.name === name)!
+    const allowed = enums.get(name)
     assert(
       typeof v === 'string' &&
         v.length > 0 &&
         !/[\r\n#?{}]/.test(v) &&
-        (!p.choices || p.choices.includes(v)),
+        (!allowed || allowed.has(v)),
       path + '/parameters/' + name,
       'Invalid channel parameter',
     )
@@ -79,8 +111,15 @@ export function compileAddress(doc: AsyncApiDocument, channel: JsonObject, path:
       'Expected a concrete address',
     )
     if (template === null) return {}
-    const m = matcher.exec(value)
+    const m = matcher(value)
     assert(m, path + '/address', 'Message arrived on a different channel')
+    if (captures.length === 0) {
+      return {}
+    }
+    if (captures.length === 1) {
+      const name = captures[0]!
+      return { [name]: verify(name, m[1]) }
+    }
     const result = new Map<string, string>()
     for (const [i, name] of captures.entries()) {
       const v = verify(name, m[i + 1])
@@ -98,8 +137,7 @@ export function compileAddress(doc: AsyncApiDocument, channel: JsonObject, path:
       assert(unique.has(name), path + '/parameters', 'Unknown parameter ' + name)
     if (template === null) {
       assert(address !== undefined, path + '/address', 'Supply the runtime address')
-      match(address)
-      return address
+      return { address, parameters: match(address) }
     }
     const supplied = new Map(
       parameters.map((p) => [
@@ -116,7 +154,7 @@ export function compileAddress(doc: AsyncApiDocument, channel: JsonObject, path:
     const resolved = match(rendered)
     for (const [name, value] of supplied)
       assert(resolved[name] === value, path + '/address', 'Ambiguous channel parameters')
-    return rendered
+    return { address: rendered, parameters: resolved }
   }
   return { template, parameters, render, match }
 }

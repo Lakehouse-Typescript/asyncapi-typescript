@@ -24,6 +24,8 @@ const count = await api.consume('readOrder', queued, async message => {
 
 The delivery callback receives the resolved address, parameters, message ID, payload, application headers and any content type and correlation ID. Consumers match the actual address, including repeated parameters. The runtime accepts messages that match exactly one channel schema and belong to the operation's selected subset. An explicit `messageId` provides an extra assertion. Correlation expressions can select a value from `$message.header` or `$message.payload` using JSON Pointer syntax.
 
+For a channel such as `moves.{city}.{station}`, declare an enum on either parameter when a value includes the separator. With `station` limited to `Mühle` and `東口`, the address `moves.St.Gallen.Mühle` resolves to city `St.Gallen` and station `Mühle`. Repeated names must capture the same value. When several splits satisfy the contract, the matcher takes the shortest valid prefix and the producer checks that the address recovers the supplied values.
+
 The consumer awaits the handler before reading the next message. Handler failures propagate to the caller and close an active iterator. Your adapter decides when to confirm a delivery, retry a failed batch or write a checkpoint. For IDs wider than JavaScript's safe integer range, declare a string with a decimal pattern, as in the orders example.
 
 ## CloudEvents and brokers

@@ -394,8 +394,8 @@ export function compileAsyncApi(input: unknown): AsyncApi {
     const plan = get(id, 'send')
     assert(isObject(input), '/', 'Expected a message object')
     if (input.parameters !== undefined) object(input.parameters, '/parameters')
-    const address = plan.target.render(input.parameters ?? {}, input.address)
-    return match(plan, input, address, plan.target.match(address))
+    const { address, parameters } = plan.target.render(input.parameters ?? {}, input.address)
+    return match(plan, input, address, parameters)
   }
   function receive(id: string, input: Inbound) {
     const plan = get(id, 'receive')

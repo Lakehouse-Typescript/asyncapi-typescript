@@ -1,19 +1,34 @@
 #!/usr/bin/env node
+import { createRequire } from 'node:module'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { compileAsyncApi, AsyncApiError, generateClient } from './index.js'
 
-const help = `Usage
+const help = `Usage:
   asyncapi-ts validate DOCUMENT [--json]
   asyncapi-ts list DOCUMENT [--json]
   asyncapi-ts generate DOCUMENT [--output client.ts]
   asyncapi-ts send DOCUMENT OPERATION MESSAGE.json
   asyncapi-ts receive DOCUMENT OPERATION MESSAGE.json
 
+Options:
+  -o, --output FILE  Write the generated client to a file
+  --json             Print validation results or operations as JSON
+  -h, --help         Show this help
+  --version          Print the package version
+
+Example:
+  asyncapi-ts list examples/orders.yaml --json
+
 Use - for one input on stdin. Send and receive write validated JSON.
 Exit status 0 indicates success, 1 a contract or message error, and 2 a usage or input error.`
 
 function run() {
+  if (process.argv.length === 3 && process.argv[2] === '--version') {
+    const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
+    console.log(version)
+    return
+  }
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -82,5 +97,8 @@ try {
   run()
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error))
+  if (error instanceof Error && 'code' in error && error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
+    console.error('Run asyncapi-ts --help for usage.')
+  }
   process.exitCode = 2
 }

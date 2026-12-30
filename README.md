@@ -2,9 +2,11 @@
 
 Turn an [AsyncAPI 3](https://www.asyncapi.com/docs/reference/specification/v3.0.0) document into typed producers and consumers. Resolve local references, build channel addresses and check message payloads and headers before delivery. Use the library with any transport that can carry a message.
 
-Node.js 22.15+ · ESM · [Guide and compatibility](GUIDE.md) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · ESM · [Quick start](#try-it-locally) · [CLI](#command-line) · [Guide and compatibility](https://github.com/Lakehouse-Typescript/asyncapi-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Try it locally
+
+Run these commands from the repository root.
 
 ```sh
 npm ci
@@ -60,3 +62,9 @@ Use `api.send` or `api.receive` to validate one message. `api.publish` calls you
 `npm test` runs the upstream parser comparison, typed client compilation, CLI checks and runtime cases. `npm run test:package` installs the packed library in a temporary project and compiles a strict consumer.
 
 For live loopback transport checks, build sibling checkouts of `cloudevents-typescript`, `nats-typescript` and `kafka-platform`. Run `npm run test:brokers` here. The [broker example](scripts/brokers.mjs) sends messages through the generated producer, NATS and Kafka, then checks the generated consumer's decoded orders before committing offsets.
+
+## Command line
+
+After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed command is `asyncapi-ts`.
+
+Run `node dist/cli.js validate examples/orders.yaml --json` before generating the client. The `valid` field tells a script when to proceed. The [CloudEvents example](https://github.com/Lakehouse-Typescript/cloudevents-typescript) takes an order envelope through three transports.

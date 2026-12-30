@@ -191,6 +191,73 @@ test('template defaults, repeated parameters, dynamic addresses and escaped chan
     'inbox.42',
   )
 })
+test('channel enums disambiguate dotted values on either side of a separator', () => {
+  const cities = { enum: ['St.Gallen', 'é', 'e\u0301', '駅+(東)'] }
+  const stations = { enum: ['Mühle', '🛞', '東口'] }
+  for (const declarations of [
+    { city: {}, station: stations },
+    { city: cities, station: {} },
+    { city: { enum: ['St', ...cities.enum] }, station: stations },
+  ]) {
+    const events = compileAsyncApi(
+      edit((d) => {
+        d.channels.orders.address = 'moves.{city}.{station}'
+        d.channels.orders.parameters = declarations
+      }),
+    )
+    for (const [name, station] of [
+      ['St.Gallen', 'Mühle'],
+      ['é', '🛞'],
+      ['e\u0301', '🛞'],
+      ['駅+(東)', '東口'],
+    ]) {
+      const parameters = { city: name, station }
+      const address = 'moves.' + name + '.' + station
+      const sent = events.send('publishOrder', { ...input, parameters })
+      assert.equal(sent.address, address)
+      assert.deepEqual(sent.parameters, parameters)
+      const received = events.receive('readOrder', { address, payload: input.payload })
+      assert.deepEqual(received, sent)
+    }
+    assert.throws(
+      () => events.receive('readOrder', { address: 'moves.Unknown.West', payload: input.payload }),
+      /Invalid channel parameter/,
+    )
+  }
+})
+
+test('repeated channel values select matching segments, including dots and literal digits', () => {
+  const events = compileAsyncApi(
+    edit((d) => {
+      d.channels.orders.address = '{region}.{region}3.{region}'
+      d.channels.orders.parameters.region = { default: 'São.Paulo' }
+    }),
+  )
+  const sent = events.send('publishOrder', { payload: input.payload })
+  assert.equal(sent.address, 'São.Paulo.São.Paulo3.São.Paulo')
+  assert.deepEqual(sent.parameters, { region: 'São.Paulo' })
+  assert.deepEqual(events.receive('readOrder', sent), sent)
+  assert.throws(
+    () => events.receive('readOrder', { ...sent, address: 'São.Paulo.São.Paulo3.São.Pedro' }),
+    /Repeated channel parameter values differ/,
+  )
+})
+
+test('unconstrained channel parameters keep the shortest matching prefix', () => {
+  const events = compileAsyncApi(
+    edit((d) => {
+      d.channels.orders.address = '{region}.{station}'
+      d.channels.orders.parameters = { region: {}, station: {} }
+    }),
+  )
+  const first = events.receive('readOrder', { address: 'a.b.c', payload: input.payload })
+  assert.deepEqual(first.parameters, { region: 'a', station: 'b.c' })
+  assert.throws(
+    () => events.send('publishOrder', { ...input, parameters: { region: 'a.b', station: 'c' } }),
+    /Ambiguous channel parameters/,
+  )
+})
+
 test('resolves recursive data under a property and validates each level', () => {
   const events = compileAsyncApi(
     edit((d) => {
