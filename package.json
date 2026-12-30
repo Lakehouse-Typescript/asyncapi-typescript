@@ -39,7 +39,10 @@
     "demo": "npm run build && node examples/orders.mjs",
     "test:package": "npm run build && node scripts/package.mjs",
     "prepack": "npm run build",
-    "test:brokers": "npm run build && node scripts/brokers.mjs"
+    "test:brokers": "npm run build && node scripts/brokers.mjs",
+    "lint": "node scripts/lint.mjs",
+    "lint:folders": "node scripts/lint.mjs --folders",
+    "lint:code": "oxlint . --disable-nested-config --format unix"
   },
   "bin": {
     "asyncapi-ts": "dist/cli.js"
@@ -54,6 +57,7 @@
     "@asyncapi/parser": ">=3.4",
     "@nats-io/transport-node": ">=3.1",
     "@types/node": ">=22.15",
+    "oxlint": ">=1.95.0",
     "typescript": ">=5.9"
   }
 }
