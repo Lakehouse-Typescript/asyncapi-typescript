@@ -30,7 +30,31 @@ The consumer awaits the handler before reading the next message. Handler failure
 
 ## CloudEvents and brokers
 
-Use `toStructuredObject(event)` from CloudEvents TypeScript to validate the complete JSON envelope as the AsyncAPI payload. Convert that object back with `fromStructuredObject` at the transport boundary. A binary transport carries selected context fields as protocol headers. The application headers validated by AsyncAPI are a separate map.
+Call `bind(codec)` in a generated module or `api.bind(codec)` on a compiled contract. A codec implements `encode(message)` and `decode(record)`. The client validates outgoing messages before encoding and incoming messages after decoding. `publish` returns the delivery result. `consume` awaits each handler and closes the source iterator on errors.
+
+With the current [CloudEvents bindings](https://github.com/Lakehouse-Typescript/cloudevents-typescript/blob/main/GUIDE.md#route-a-structured-envelope), the logical payload is a structured envelope. The address, event subject and application headers have separate fields.
+
+```ts
+import { headers } from '@nats-io/transport-node'
+import { kafkaBinding, natsBinding } from 'cloudevents-typescript'
+import { bind } from './orders.mjs'
+
+const nats = bind(natsBinding({ headers, mode: 'structured' }))
+const kafka = bind(kafkaBinding({ key: event => event.id }))
+const packet = nats.send('publishOrder', {
+  parameters: { region: 'eu' },
+  headers: { trace: 'checkout-42' },
+  payload: {
+    specversion: '1.0', id: '42', source: '/checkout', type: 'com.example.order.created',
+    data: { orderId: '9007199254740993', totalCents: 2499 },
+  },
+})
+const order = nats.receive('readOrder', packet)
+const record = kafka.send('publishOrder', order)
+console.log(record.topic, record.key, order.correlationId)
+```
+
+Publish a NATS packet with `nc.publish(packet.subject, packet.data, { headers: packet.headers })`. Pass a Kafka consumer's records directly to `kafka.consume('readOrder', records, handle)`. The [Camel example](https://github.com/Lakehouse-Typescript/camel-typescript/blob/main/GUIDE.md#route-an-asyncapi-message) edits a payload between these two operations.
 
 The broker example alternates structured and binary modes over NATS and sends each delivery over Kafka in the other mode. Each record carries a decimal-string order ID, a typed extension, a Unicode subject and an independent Kafka key. Increase the batch locally with `ORDERS=4096 npm run test:brokers`.
 

@@ -45,21 +45,36 @@ export interface Operation {
   readonly address: string | null
   readonly messages: readonly string[]
 }
-export interface AsyncApi {
+/** Map between contract messages and a transport's producer and consumer records. */
+export interface MessageCodec<Encoded, Received = Encoded> {
+  encode(message: Message): Encoded
+  decode(record: Received): Inbound
+}
+
+export interface BoundAsyncApi<
+  Encoded,
+  Received,
+  Sends = Record<string, Outbound>,
+  Receives = Record<string, Message>,
+> {
+  send<K extends keyof Sends & string>(operationId: K, input: Sends[K]): Encoded
+  receive<K extends keyof Receives & string>(operationId: K, record: Received): Receives[K]
+  publish<R, K extends keyof Sends & string = keyof Sends & string>(
+    operationId: K,
+    input: Sends[K],
+    deliver: (record: Encoded) => R | PromiseLike<R>,
+  ): Promise<R>
+  consume<K extends keyof Receives & string>(
+    operationId: K,
+    stream: Iterable<Received> | AsyncIterable<Received>,
+    handle: (message: Receives[K]) => unknown,
+  ): Promise<number>
+}
+
+export interface AsyncApi extends BoundAsyncApi<Message, Inbound> {
   readonly document: AsyncApiDocument
   readonly operations: readonly Operation[]
-  send(operationId: string, input: Outbound): Message
-  receive(operationId: string, input: Inbound): Message
-  publish<R>(
-    operationId: string,
-    input: Outbound,
-    deliver: (message: Message) => R | PromiseLike<R>,
-  ): Promise<R>
-  consume(
-    operationId: string,
-    stream: Iterable<Inbound> | AsyncIterable<Inbound>,
-    handle: (message: Message) => unknown,
-  ): Promise<number>
+  bind<Encoded, Received>(codec: MessageCodec<Encoded, Received>): BoundAsyncApi<Encoded, Received>
 }
 
 export type Schema = JsonObject | boolean
@@ -397,29 +412,37 @@ export function compileAsyncApi(input: unknown): AsyncApi {
     const { address, parameters } = plan.target.render(input.parameters ?? {}, input.address)
     return match(plan, input, address, parameters)
   }
-  function receive(id: string, input: Inbound) {
-    const plan = get(id, 'receive')
+  function receive(plan: OperationPlan, input: Inbound) {
     assert(isObject(input), '/', 'Expected a message object')
     return match(plan, input, input.address, plan.target.match(input.address))
   }
-  return {
-    document,
-    operations,
-    send,
-    receive,
-    async publish(id, input, deliver) {
-      return await deliver(send(id, input))
-    },
-    async consume(id, stream, handle) {
-      get(id, 'receive')
-      let count = 0
-      for await (const input of stream) {
-        await handle(receive(id, input))
-        count++
-      }
-      return count
-    },
+  function bind<Encoded, Received>(
+    codec: MessageCodec<Encoded, Received>,
+  ): BoundAsyncApi<Encoded, Received> {
+    function encode(id: string, input: Outbound) {
+      return codec.encode(send(id, input))
+    }
+    return {
+      send: encode,
+      receive(id, record) {
+        return receive(get(id, 'receive'), codec.decode(record))
+      },
+      async publish(id, input, deliver) {
+        return await deliver(encode(id, input))
+      },
+      async consume(id, stream, handle) {
+        const plan = get(id, 'receive')
+        let count = 0
+        for await (const record of stream) {
+          await handle(receive(plan, codec.decode(record)))
+          count++
+        }
+        return count
+      },
+    }
   }
+  const messages = bind<Message, Inbound>({ encode: (message) => message, decode: (message) => message })
+  return { document, operations, bind, ...messages }
 }
 
 export function validateAsyncApi(input: unknown): readonly Diagnostic[] {

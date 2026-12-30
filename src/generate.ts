@@ -146,7 +146,7 @@ export function generateClient(input: unknown): string {
   }
   const body = [
     '// Generated from an AsyncAPI contract. Regenerate this module after changing the contract.',
-    'import { compileAsyncApi' +
+    'import { compileAsyncApi, type BoundAsyncApi, type MessageCodec' +
       (receive.length ? ', type Inbound' : '') +
       (send.length ? ', type Message' : '') +
       ' } from "asyncapi-typescript"',
@@ -162,6 +162,10 @@ export function generateClient(input: unknown): string {
     '}',
     '',
     'export const api = compileAsyncApi(JSON.parse(' + q(q(doc)) + '))',
+    '',
+    'export function bind<Encoded, Received>(codec: MessageCodec<Encoded, Received>): BoundAsyncApi<Encoded, Received, Sends, Receives> {',
+    '  return api.bind(codec) as unknown as BoundAsyncApi<Encoded, Received, Sends, Receives>',
+    '}',
   ]
   if (send.length)
     body.push(

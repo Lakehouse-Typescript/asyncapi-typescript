@@ -9,6 +9,8 @@ export {
   compileAsyncApi,
   validateAsyncApi,
   type AsyncApi,
+  type BoundAsyncApi,
+  type MessageCodec,
   type Inbound,
   type Outbound,
   type Message,

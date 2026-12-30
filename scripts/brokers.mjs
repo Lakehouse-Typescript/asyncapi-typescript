@@ -46,6 +46,11 @@ try {
     stdio: 'inherit',
   })
   const client = await import(pathToFileURL(join(dir, 'orders.mjs')))
+  const extensionTypes = { priority: 'integer' }
+  const bindings = ['binary', 'structured'].map((mode) => ({
+    nats: client.bind(ce.natsBinding({ headers, mode, extensionTypes })),
+    kafka: client.bind(ce.kafkaBinding({ mode, extensionTypes, key: (event) => event.id })),
+  }))
   const server = createNatsServer({ port: 0, dataDirectory: join(dir, 'nats') })
   const { port } = await server.listen()
   let nc, broker, consumer
@@ -65,33 +70,30 @@ try {
         extensions: { priority: i % 4 },
       })
       expected.push(payload)
-      await client.publish(
+      await bindings[i % 2].nats.publish(
         'publishOrder',
         {
           parameters: { region: 'eu' },
+          headers: { trace: id, via: ['checkout', 'billing'] },
           payload: ce.toStructuredObject(payload),
         },
-        ({ address, payload }) => {
-          const event = ce.fromStructuredObject(payload)
-          const msg = ce.toNats(event, { mode: i % 2 ? 'binary' : 'structured' })
-          nc.publish(address, msg.data, { headers: ce.natsHeaders(headers(), msg.headers) })
-        },
+        ({ subject, data, headers }) => nc.publish(subject, data, { headers }),
       )
     }
     await nc.flush()
     const messages = []
     for await (const msg of subscription) {
-      const event = ce.fromNats(msg, { extensionTypes: { priority: 'integer' } })
-      assert.deepEqual(event, expected[messages.length])
-      messages.push(
-        ce.toKafka(event, { mode: messages.length % 2 ? 'structured' : 'binary', key: event.id }),
-      )
+      const order = bindings[0].nats.receive('readOrder', msg)
+      assert.deepEqual(order.payload, ce.toStructuredObject(expected[messages.length]))
+      assert.equal(order.headers.trace, order.correlationId)
+      messages.push(bindings[1 - (messages.length % 2)].kafka.send('publishOrder', order))
     }
     assert.equal(messages.length, count)
     broker = await createKafkaTestBroker({ brokerOptions: { offsetsTopicPartitions: 1 } })
     const kafka = broker.client()
-    for (let i = 0; i < count; i += 256)
+    for (let i = 0; i < count; i += 256) {
       await kafka.send({ topic: 'orders.eu.created', messages: messages.slice(i, i + 256) })
+    }
     consumer = kafka.consumer({ groupId: 'orders-audit', autoOffsetReset: 'earliest' })
     await consumer.subscribe(['orders.eu.created'])
     const received = []
@@ -99,16 +101,16 @@ try {
     async function* read() {
       while (received.length < count && Date.now() < deadline) {
         for (const record of await consumer.poll()) {
-          const event = ce.fromKafka(record, { extensionTypes: { priority: 'integer' } })
-          assert.equal(new TextDecoder().decode(record.key), event.id)
-          yield { address: record.topic, payload: ce.toStructuredObject(event) }
+          assert.equal(new TextDecoder().decode(record.key), expected[received.length].id)
+          yield record
         }
       }
     }
     assert.equal(
-      await client.consume('readOrder', read(), (message) => {
+      await bindings[0].kafka.consume('readOrder', read(), (message) => {
         assert.equal(message.parameters.region, 'eu')
         assert.equal(message.correlationId, message.payload.id)
+        assert.deepEqual(message.headers, { trace: message.correlationId, via: ['checkout', 'billing'] })
         received.push(ce.fromStructuredObject(message.payload))
       }),
       count,

@@ -321,3 +321,60 @@ test('a Draft 7 payload can reference its own definitions and reports mismatches
   assert.equal(events.send('publishOrder', { ...input, payload: { id: '42' } }).correlationId, '42')
   assert.throws(() => events.send('publishOrder', { ...input, payload: { id: 42 } }), /payload\/id/)
 })
+
+test('bound operations validate at the transport boundary and preserve delivery results', async () => {
+  const calls = []
+  const wire = api.bind({
+    encode(message) {
+      calls.push('encode')
+      return { topic: message.address, value: message.payload, trace: message.correlationId }
+    },
+    decode(packet) {
+      calls.push('decode')
+      return { address: packet.topic, payload: packet.value }
+    },
+  })
+  await assert.rejects(wire.publish('publishOrder', { ...input, payload: {} }, () => calls.push('sent')))
+  assert.throws(() => wire.receive('publishOrder', {}), /receive operation/)
+  await assert.rejects(wire.consume('missing', [], () => {}), /Unknown operation/)
+  assert.deepEqual(calls, [])
+  const sent = await wire.publish('publishOrder', input, async (record) => record)
+  assert.equal(sent.topic, 'orders.eu.created')
+  assert.equal(sent.trace, input.payload.id)
+  assert.deepEqual(wire.receive('readOrder', sent), api.send('publishOrder', input))
+  assert.throws(() => wire.receive('readOrder', { ...sent, value: {} }), /payload/)
+  assert.deepEqual(calls, ['encode', 'decode', 'decode'])
+})
+
+test('bound consumers close the broker iterator on a decode or handler error and await every record', async () => {
+  const good = api.send('publishOrder', input)
+  for (const fail of ['decode', 'schema', 'handler']) {
+    const events = []
+    const wire = api.bind({
+      encode: (m) => m,
+      decode(i) {
+        events.push('decode' + i)
+        if (fail === 'decode' && i === 1) { throw new Error('invalid wire record') }
+        return fail === 'schema' && i === 1 ? { ...good, payload: {} } : good
+      },
+    })
+    async function* packets() {
+      try {
+        for (let i = 0; i < 3; i++) {
+          events.push('pull' + i)
+          yield i
+        }
+      } finally {
+        events.push('close')
+      }
+    }
+    let count = 0
+    await assert.rejects(wire.consume('readOrder', packets(), async (message) => {
+      assert.equal(message.correlationId, input.payload.id)
+      await new Promise((resolve) => setImmediate(resolve))
+      if (count++) { throw new Error('handler') }
+      events.push('handled')
+    }), { decode: /invalid wire record/, schema: /payload/, handler: /handler/ }[fail])
+    assert.deepEqual(events, ['pull0', 'decode0', 'handled', 'pull1', 'decode1', 'close'])
+  }
+})

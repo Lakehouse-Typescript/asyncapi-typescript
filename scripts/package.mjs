@@ -55,10 +55,12 @@ try {
   await writeFile(
     join(dir, 'consumer.mts'),
     [
-      "import { send,receive } from './orders.mjs'",
+      "import { send,receive,bind } from './orders.mjs'",
       "const message=send('publishOrder',{parameters:{region:'eu'},payload:{specversion:'1.0',id:'42',type:'com.example.order.created',source:'/shop',data:{orderId:'9007199254740993',totalCents:1234}}})",
       "const received=receive('readOrder',message)",
       "if(received.payload.data.orderId!=='9007199254740993'||received.parameters.region!=='eu')throw Error('Unexpected order')",
+      "const transport=bind({encode:m=>m,decode:(wire:typeof message)=>wire})",
+      "if(transport.receive('readOrder',message).parameters.region!=='eu')throw Error('Unexpected channel')",
       "console.log('Verified packed CLI and generated TypeScript client')",
     ].join('\n'),
   )

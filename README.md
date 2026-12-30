@@ -57,6 +57,8 @@ console.log(api.operations)
 
 Use `api.send` or `api.receive` to validate one message. `api.publish` calls your delivery function after validation. `api.consume` awaits the handler for each message in an iterable or async iterable.
 
+Use `api.bind(codec)` or the generated [`bind` helper](GUIDE.md#cloudevents-and-brokers) to send and receive native broker records. The contract checks the logical headers and payload on both sides.
+
 ## Verify the integrations
 
 `npm test` runs the upstream parser comparison, typed client compilation, CLI checks and runtime cases. `npm run test:package` installs the packed library in a temporary project and compiles a strict consumer.
