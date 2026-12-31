@@ -9,11 +9,52 @@ import { generateClient, parseAsyncApi } from 'asyncapi-typescript'
 
 const yaml = readFileSync('examples/orders.yaml', 'utf8')
 
+function draftClient() {
+  const doc = parseAsyncApi(yaml)
+  const message = doc.components.messages.OrderCreated
+  const draft = (schema) => ({ schemaFormat: 'application/schema+json;version=draft-07', schema })
+  const id = { $ref: '#/definitions/id' }
+  const child = { $ref: '#/definitions/order~1line' }
+  // Both message roots use the same component, but give its id a different type.
+  doc.components.schemas.Shared = draft({
+    type: 'object',
+    required: ['id'],
+    properties: { id },
+  })
+  const shared = { $ref: '#/components/schemas/Shared' }
+  message.payload = draft({
+    type: 'object',
+    required: ['id', 'lines'],
+    definitions: {
+      id: { type: 'string' },
+      'order/line': {
+        type: 'object',
+        required: ['amount'],
+        properties: {
+          amount: { type: 'integer' },
+          next: child,
+        },
+      },
+    },
+    properties: { id, shared, lines: { type: 'array', items: child } },
+  })
+  message.headers = draft({
+    type: 'object',
+    required: ['id'],
+    definitions: { id: { type: 'integer' } },
+    properties: { id, shared },
+  })
+  return generateClient(doc)
+}
+
 test('generated producer and consumer compile in strict mode and expose operation-specific types', async (t) => {
   const dir = await mkdtemp(join(process.cwd(), '.typed-client-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const document = parseAsyncApi(yaml)
   document.components.schemas.Order.properties.next = { $ref: '#/components/schemas/Order' }
+  document.components.schemas.Event.properties.total = {
+    $ref: '#/components/schemas/Order/properties/totalCents',
+  }
   const generated = generateClient(document)
   assert.equal(generated, generateClient(document))
   await writeFile(join(dir, 'client.mts'), generated)
@@ -31,6 +72,7 @@ test('generated producer and consumer compile in strict mode and expose operatio
       files: ['use.mts', 'client.mts', 'receive.mts', 'send.mts'],
     }),
   )
+  await writeFile(join(dir, 'draft.mts'), draftClient())
   const sendOnly = structuredClone(document)
   delete sendOnly.operations.readOrder
   const receiveOnly = structuredClone(document)
@@ -41,6 +83,24 @@ test('generated producer and consumer compile in strict mode and expose operatio
     join(dir, 'use.mts'),
     [
       'import { bind, send, receive, type Sends, publish, consume } from "./client.mjs"',
+      'import * as draft from "./draft.mjs"',
+      'const params = { parameters: { region: "eu" }, headers: { id: 7, shared: { id: 8 } } } as const',
+      'const body = { id: "42", shared: { id: "43" }, lines: [{ amount: 10, next: { amount: 20 } }] }',
+      'const packet = draft.send("publishOrder", { ...params, payload: body })',
+      'const received = draft.receive("readOrder", packet)',
+      'export const id: string = received.payload.id',
+      'export const header: number = received.headers.id',
+      'export const sharedId: string | undefined = received.payload.shared?.id',
+      'export const sharedHeader: number | undefined = received.headers.shared?.id',
+      'export const amount: number = received.payload.lines[0]!.next!.amount',
+      'if (false) {',
+      '// @ts-expect-error the payload definition requires a string',
+      'draft.send("publishOrder", { ...params, payload: { ...body, id: 42 } })',
+      '// @ts-expect-error the header has its own definition of id',
+      'draft.send("publishOrder", { ...params, headers: { id: "7" }, payload: body })',
+      '// @ts-expect-error recursive references retain their property types',
+      'draft.send("publishOrder", { ...params, payload: { ...body, lines: [{ amount: 10, next: { amount: "20" } }] } })',
+      '}',
       'const payload: Sends["publishOrder"]["payload"] = { id: "abc", source: "/x", type: "com.example.order.created", specversion: "1.0", data: {orderId:"9007199254740993",totalCents:17} }',
       'const request = send("publishOrder", { parameters: { region: "us" }, payload })',
       'export const result = receive("readOrder", request)',
@@ -58,6 +118,7 @@ test('generated producer and consumer compile in strict mode and expose operatio
       '// @ts-expect-error region is constrained by the channel',
       'wire.send("publishOrder", { parameters: { region: "za" }, payload })',
       '}',
+      'export const total: number | undefined = result.payload.total',
       'export const order: string = result.payload.data.orderId',
       'export const region: "eu" | "us" = result.parameters.region',
       'export const count: number = await consume("readOrder",[request],msg => msg.payload.data.totalCents)',
@@ -79,6 +140,11 @@ test('generated producer and consumer compile in strict mode and expose operatio
   })
   assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr)
   const run = await import(pathToFileURL(join(dir, 'use.mjs')))
+  assert.equal(run.id, '42')
+  assert.equal(run.sharedId, '43')
+  assert.equal(run.sharedHeader, 8)
+  assert.equal(run.header, 7)
+  assert.equal(run.amount, 20)
   assert.equal(run.order, '9007199254740993')
   assert.equal(run.region, 'us')
   assert.equal(run.ack, 1)
