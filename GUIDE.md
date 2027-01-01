@@ -1,5 +1,9 @@
 # Contracts, operations and typed clients
 
+[Project overview](README.md) · [Quick start](README.md#try-it-locally) · [CLI](README.md#command-line)
+
+[Choose an entry point](#choose-an-entry-point) · [Validate on both sides](#validate-on-both-sides) · [CloudEvents and brokers](#cloudevents-and-brokers) · [CLI](#cli) · [Compatibility](#compatibility)
+
 ## Choose an entry point
 
 | Entry point | Result |

@@ -1,3 +1,5 @@
+// Run `npm run demo` from the repository root.
+
 import { readFileSync } from 'node:fs'
 import { compileAsyncApi } from 'asyncapi-typescript'
 

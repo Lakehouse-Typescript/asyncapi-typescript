@@ -15,7 +15,7 @@ Options:
   -o, --output FILE  Write the generated client to a file
   --json             Print validation results or operations as JSON
   -h, --help         Show this help
-  --version          Print the package version
+  --version          Print the installed version
 
 Example:
   asyncapi-ts list examples/orders.yaml --json
