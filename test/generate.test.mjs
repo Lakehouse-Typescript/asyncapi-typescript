@@ -103,6 +103,9 @@ test('generated producer and consumer compile in strict mode and expose operatio
       '}',
       'const payload: Sends["publishOrder"]["payload"] = { id: "abc", source: "/x", type: "com.example.order.created", specversion: "1.0", data: {orderId:"9007199254740993",totalCents:17} }',
       'const request = send("publishOrder", { parameters: { region: "us" }, payload })',
+      'export const sentId: string = request.payload.data.orderId',
+      'export const sentRegion: "eu" | "us" = request.parameters.region',
+      'export const sentCents = await publish("publishOrder", { parameters: { region: "us" }, payload }, message => message.payload.data.totalCents.toFixed())',
       'export const result = receive("readOrder", request)',
       'const wire = bind({ encode: m => ({ subject: m.address, data: m.payload }), decode: (r: { topic: string; value: unknown }) => ({ address: r.topic, payload: r.value }) })',
       'const record = wire.send("publishOrder", { parameters: { region: "eu" }, payload })',
@@ -146,6 +149,9 @@ test('generated producer and consumer compile in strict mode and expose operatio
   assert.equal(run.header, 7)
   assert.equal(run.amount, 20)
   assert.equal(run.order, '9007199254740993')
+  assert.equal(run.sentId, run.order)
+  assert.equal(run.sentRegion, run.region)
+  assert.equal(run.sentCents, '17')
   assert.equal(run.region, 'us')
   assert.equal(run.ack, 1)
   assert.equal(run.count, 1)

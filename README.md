@@ -2,7 +2,7 @@
 
 Turn an [AsyncAPI 3](https://www.asyncapi.com/docs/reference/specification/v3.0.0) document into typed producers and consumers. Resolve local references, build channel addresses and check message payloads and headers before delivery. Use the library with any transport that can carry a message.
 
-Node.js 22.15+ · ESM · [Quick start](#try-it-locally) · [CLI](#command-line) · [Guide and compatibility](https://github.com/Lakehouse-Typescript/asyncapi-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · ESM · [Quick start](#try-it-locally) · [Install from source](#install-from-source) · [CLI](#command-line) · [Guide and compatibility](https://github.com/Lakehouse-Typescript/asyncapi-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Try it locally
 
@@ -70,3 +70,15 @@ For live loopback transport checks, build sibling checkouts of `cloudevents-type
 After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed command is `asyncapi-ts`.
 
 Run `node dist/cli.js validate examples/orders.yaml --json` before generating the client. The `valid` field tells a script when to proceed. The [CloudEvents example](https://github.com/Lakehouse-Typescript/cloudevents-typescript) takes an order envelope through three transports.
+
+## Install from source
+
+From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `asyncapi-ts` CLI.
+
+```sh
+npm install
+app=$(mktemp -d)
+npm pack --silent --pack-destination "$app"
+npm --prefix "$app" install "$app"/*.tgz
+"$app/node_modules/.bin/asyncapi-ts" --version
+```

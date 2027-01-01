@@ -211,11 +211,16 @@ export function generateClient(input: unknown): string {
   const compiled = plans(doc)
   const { aliases, references, variant } = typeEmitter(doc)
   const send: string[] = [],
+    sent: string[] = [],
     receive: string[] = []
   for (const plan of compiled.values()) {
     const members = plan.accepted.map((item) => variant(plan, item, plan.action === 'send'))
     const target = plan.action === 'send' ? send : receive
     target.push('  ' + q(plan.id) + ': ' + join(members))
+    if (plan.action === 'send') {
+      const messages = plan.accepted.map((item) => variant(plan, item, false))
+      sent.push('  ' + q(plan.id) + ': Message & ' + join(messages))
+    }
   }
   const body = [
     '// Generated from an AsyncAPI contract. Regenerate this module after changing the contract.',
@@ -231,6 +236,9 @@ export function generateClient(input: unknown): string {
     'export interface Sends {',
     ...send,
     '}',
+    'export interface Sent {',
+    ...sent,
+    '}',
     'export interface Receives {',
     ...receive,
     '}',
@@ -244,11 +252,11 @@ export function generateClient(input: unknown): string {
   if (send.length)
     body.push(
       '',
-      'export function send<K extends keyof Sends>(id: K, input: Sends[K]): Message {',
-      '  return api.send(id, input)',
+      'export function send<K extends keyof Sends>(id: K, input: Sends[K]): Sent[K] {',
+      '  return api.send(id, input) as Sent[K]',
       '}',
-      'export function publish<K extends keyof Sends, R>(id: K, input: Sends[K], deliver: (message: Message) => R | PromiseLike<R>): Promise<R> {',
-      '  return api.publish(id, input, deliver)',
+      'export function publish<K extends keyof Sends, R>(id: K, input: Sends[K], deliver: (message: Sent[K]) => R | PromiseLike<R>): Promise<R> {',
+      '  return api.publish(id, input, message => deliver(message as Sent[K]))',
       '}',
     )
   if (receive.length)
