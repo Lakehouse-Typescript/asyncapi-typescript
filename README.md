@@ -1,4 +1,4 @@
-# AsyncAPI TypeScript
+# AsyncAPI TypeScript - Turn AsyncAPI 3 specs into typed messaging clients
 
 Turn an [AsyncAPI 3](https://www.asyncapi.com/docs/reference/specification/v3.0.0) document into typed producers and consumers. Resolve local references, build channel addresses and check message payloads and headers before delivery. Use the library with any transport that can carry a message.
 
